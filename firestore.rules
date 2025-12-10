@@ -1,0 +1,87 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function para verificar se é autenticado
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function para verificar se é admin
+    function isAdmin(appId) {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/artifacts/$(appId)/public/data/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    // Helper function para verificar se é garçom
+    function isWaiter(appId) {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/artifacts/$(appId)/public/data/users/$(request.auth.uid)).data.role == 'waiter';
+    }
+    
+    // Helper function para verificar se é cozinha
+    function isKitchen(appId) {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/artifacts/$(appId)/public/data/users/$(request.auth.uid)).data.role == 'kitchen';
+    }
+    
+    // Regras para a coleção de artifacts
+    match /artifacts/{appId}/public/data/{document=**} {
+      
+      // Regras para produtos
+      match /products/{productId} {
+        // Todos podem ler (para cardápio público)
+        allow read: if true;
+        // Apenas admin pode criar/atualizar/deletar
+        allow create, update, delete: if isAdmin(appId);
+      }
+      
+      // Regras para comandas
+      match /comandas/{comandaId} {
+        // Todos podem ler (clientes precisam ver status)
+        allow read: if true;
+        // Apenas garçom e admin podem criar
+        allow create: if isWaiter(appId) || isAdmin(appId);
+        // Garçom e admin podem atualizar (adicionar itens, fechar, etc)
+        allow update: if isWaiter(appId) || isAdmin(appId);
+        // Apenas admin pode deletar
+        allow delete: if isAdmin(appId);
+      }
+      
+      // Regras para usuários/roles
+      match /users/{userId} {
+        // Usuários podem ler seu próprio documento ou admin pode ler qualquer um
+        allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin(appId));
+        // Permite auto-criação na primeira vez OU admin criando
+        allow create: if isAuthenticated() && (request.auth.uid == userId || isAdmin(appId));
+        // Apenas admin pode atualizar roles
+        allow update: if isAdmin(appId);
+        // Apenas admin pode deletar
+        allow delete: if isAdmin(appId);
+      }
+      
+      // Regras para alertas de mesa
+      match /tableAlerts/{alertId} {
+        // Todos podem ler (garçom precisa ver)
+        allow read: if true;
+        // Qualquer um pode criar alertas (clientes anônimos também)
+        allow create: if true;
+        // Apenas garçom e admin podem resolver/atualizar alertas
+        allow update: if isWaiter(appId) || isAdmin(appId);
+        // Apenas garçom e admin podem deletar
+        allow delete: if isWaiter(appId) || isAdmin(appId);
+      }
+      
+      // Regras para configurações (código de desconto, etc)
+      match /config/{configId} {
+        // Todos autenticados podem ler
+        allow read: if isAuthenticated();
+        // Apenas admin pode escrever
+        allow write: if isAdmin(appId);
+      }
+    }
+  }
+}
