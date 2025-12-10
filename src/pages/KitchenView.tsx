@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { ChefHat, UtensilsCrossed } from 'lucide-react';
 import { Comanda, OrderItem } from '../types';
 import StatusBadge from '../components/StatusBadge';
