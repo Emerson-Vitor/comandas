@@ -329,7 +329,6 @@ export default function App() {
           tableNumber={mesaFromUrl || undefined}
           products={products}
           onSendTableAlert={sendTableAlert}
-          tableAlerts={tableAlerts}
         />
       </div>
     );
@@ -518,7 +517,6 @@ export default function App() {
             comandas={comandas} 
             products={products}
             onSendTableAlert={sendTableAlert}
-            tableAlerts={tableAlerts}
           />
         )}
       </div>

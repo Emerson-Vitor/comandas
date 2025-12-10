@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { UtensilsCrossed, LogOut, Clock, Receipt, ShoppingBag, BellRing, Info } from 'lucide-react';
 import { Comanda, Product, TableAlert } from '../types';
 import { formatCurrency } from '../utils/formatCurrency';
@@ -12,42 +12,31 @@ interface ClientViewProps {
   tableNumber?: string;
   products: Product[];
   onSendTableAlert: (tableNumber: string, reason?: TableAlert['reason']) => Promise<void> | void;
-  tableAlerts: TableAlert[];
 }
 
-export default function ClientView({ comandas, comandaId, tableNumber, products, onSendTableAlert, tableAlerts }: ClientViewProps) {
+export default function ClientView({ comandas, comandaId, tableNumber, products, onSendTableAlert }: ClientViewProps) {
   const { theme } = useTheme();
   const [myComanda, setMyComanda] = useState<Comanda | null>(null);
   const [activeTab, setActiveTab] = useState<'status' | 'menu'>('status');
   const [closedTable, setClosedTable] = useState<string | null>(null);
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
   const [isRequesting, setIsRequesting] = useState(false);
-  const [lastAlertTable, setLastAlertTable] = useState<string | null>(null);
+  const requestedTablesRef = useRef<Set<string>>(new Set());
 
   const requestAttentionForTable = useCallback(async (table: string) => {
     if (!table) return;
 
-    const hasPending = tableAlerts.some(
-      (alert) => alert.tableNumber === table && alert.status === 'pending'
-    );
-
-    if (hasPending || lastAlertTable === table) {
-      setRequestMessage('Já avisamos o garçom. Aguarde um instante.');
-      return;
-    }
-
     setIsRequesting(true);
     try {
       await onSendTableAlert(table, 'closed_access');
-      setLastAlertTable(table);
-      setRequestMessage('Comanda fechada. Avisamos o garçom. Aguarde...');
+      setRequestMessage('Avisamos o garçom novamente! Aguarde um instante...');
     } catch (err) {
       console.error('Erro ao solicitar garçom', err);
       setRequestMessage('Não conseguimos avisar agora. Tente novamente.');
     } finally {
       setIsRequesting(false);
     }
-  }, [onSendTableAlert, tableAlerts, lastAlertTable]);
+  }, [onSendTableAlert]);
 
   // Buscar comanda por ID ou número da mesa da URL
   useEffect(() => {
@@ -62,6 +51,7 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
 
     if (!candidate) {
       setMyComanda(null);
+      requestedTablesRef.current.clear();
       return;
     }
 
@@ -69,10 +59,16 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
       setMyComanda(candidate);
       setActiveTab('status');
       setClosedTable(null);
+      requestedTablesRef.current.delete(candidate.tableNumber);
     } else {
       setMyComanda(null);
       setClosedTable(candidate.tableNumber);
-      requestAttentionForTable(candidate.tableNumber);
+      // Só solicita automaticamente uma vez quando detecta comanda fechada pela primeira vez
+      const tableKey = candidate.tableNumber;
+      if (!requestedTablesRef.current.has(tableKey)) {
+        requestAttentionForTable(tableKey);
+        requestedTablesRef.current.add(tableKey);
+      }
     }
   }, [comandas, comandaId, tableNumber, requestAttentionForTable]);
 
