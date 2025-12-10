@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { UtensilsCrossed, ChevronRight, LogOut, Clock, Receipt, ShoppingBag, BellRing, LayoutGrid, Info } from 'lucide-react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { UtensilsCrossed, LogOut, Clock, Receipt, ShoppingBag, BellRing, LayoutGrid, Info } from 'lucide-react';
 import { Comanda, Product, TableAlert } from '../types';
 import { formatCurrency } from '../utils/formatCurrency';
 import ClientStatusStepper from '../components/ClientStatusStepper';
@@ -17,7 +17,6 @@ interface ClientViewProps {
 
 export default function ClientView({ comandas, comandaId, tableNumber, products, onSendTableAlert, tableAlerts }: ClientViewProps) {
   const { theme } = useTheme();
-  const [tableSearch, setTableSearch] = useState('');
   const [myComanda, setMyComanda] = useState<Comanda | null>(null);
   const [activeTab, setActiveTab] = useState<'status' | 'menu'>('status');
   const [closedTable, setClosedTable] = useState<string | null>(null);
@@ -77,30 +76,6 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
     }
   }, [comandas, comandaId, tableNumber, requestAttentionForTable]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const found = comandas.find((c) => c.tableNumber === tableSearch);
-
-    // Atualizar URL sem recarregar a página
-    const url = new URL(window.location.href);
-    url.searchParams.set('mesa', tableSearch);
-    window.history.pushState({}, '', url);
-
-    if (found && found.status === 'open') {
-      setMyComanda(found);
-      setClosedTable(null);
-      setActiveTab('status');
-    } else if (found && found.status === 'closed') {
-      setMyComanda(null);
-      setClosedTable(found.tableNumber);
-      setActiveTab('status');
-      requestAttentionForTable(found.tableNumber);
-    } else {
-      setMyComanda(null);
-      setClosedTable(null);
-      alert('Mesa não encontrada ou comanda inexistente.');
-    }
-  };
 
   const renderStatusView = () => {
     if (!myComanda) {
@@ -113,49 +88,41 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
             <div className={`mb-8 inline-flex p-5 ${theme === 'dark' ? 'bg-white/5 backdrop-blur-md ring-white/10' : 'bg-white/80 backdrop-blur-sm ring-slate-200'} rounded-[2rem] shadow-2xl ring-1`}>
               <UtensilsCrossed size={48} className="text-orange-500" />
             </div>
-            
+
             <h1 className="text-2xl sm:text-4xl font-black mb-3 tracking-tight">Bem-vindo!</h1>
-            <p className={`${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'} mb-6 sm:mb-10 text-sm sm:text-lg leading-relaxed px-2`}>
-              {closedTable
-                ? `A comanda da mesa ${closedTable} está fechada. Avisamos o garçom para abrir novamente.`
-                : comandaId || tableNumber 
-                  ? 'Comanda não encontrada ou fechada. Digite o número da mesa para buscar.' 
-                  : 'Acompanhe seu pedido em tempo real. Digite sua mesa para começar.'}
-            </p>
 
-            <form onSubmit={handleSearch} className="relative group">
-              <input 
-                type="tel" 
-                className={`w-full ${theme === 'dark' ? 'bg-white/5 border-white/10 text-white placeholder:text-white/20 focus:bg-white/10' : 'bg-white/90 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:bg-white'} border-2 p-4 sm:p-5 rounded-2xl text-center text-2xl sm:text-3xl font-black outline-none focus:border-orange-500 transition-all backdrop-blur-sm shadow-xl`}
-                placeholder="00"
-                value={tableSearch}
-                onChange={e => setTableSearch(e.target.value)}
-                autoFocus
-              />
-              <button 
-                type="submit"
-                className="absolute right-2 top-2 bottom-2 bg-orange-500 hover:bg-orange-400 text-white aspect-square rounded-xl flex items-center justify-center transition shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transform active:scale-90 w-12 sm:w-auto" 
-                disabled={!tableSearch}
-              >
-                <ChevronRight size={20} className="sm:w-7 sm:h-7" />
-              </button>
-            </form>
+            {closedTable ? (
+              <>
+                <p className={`${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'} mb-8 sm:mb-10 text-sm sm:text-base leading-relaxed px-2`}>
+                  Estamos abrindo sua comanda! Só um instante — nosso garçom já está a caminho. Enquanto espera, dê uma olhadinha no cardápio.
+                </p>
 
-            {closedTable && (
-              <div className={`mt-6 p-4 rounded-2xl border ${theme === 'dark' ? 'bg-black/30 border-orange-500/30 text-white' : 'bg-orange-50 border-orange-200 text-orange-800'} shadow-xl`}>
-                <div className="font-bold text-sm mb-1">Mesa {closedTable} está fechada</div>
-                <p className="text-sm mb-3">{requestMessage || 'Chamando o garçom para abrir a comanda. Aguarde...'}</p>
+                {/* Botão Cardápio Grande */}
                 <button
-                  onClick={() => requestAttentionForTable(closedTable)}
-                  disabled={isRequesting}
-                  className={`w-full flex items-center justify-center gap-2 rounded-xl font-bold py-3 ${theme === 'dark' ? 'bg-orange-500 text-white hover:bg-orange-400' : 'bg-orange-600 text-white hover:bg-orange-500'} disabled:opacity-60 transition`}
+                  onClick={() => setActiveTab('menu')}
+                  className={`w-full mb-6 py-6 sm:py-8 rounded-2xl sm:rounded-3xl font-black text-xl sm:text-3xl ${theme === 'dark' ? 'bg-orange-500 text-white hover:bg-orange-400' : 'bg-orange-600 text-white hover:bg-orange-500'} shadow-2xl transition transform active:scale-[0.98]`}
                 >
-                  <BellRing size={18} className="text-white" />
-                  {isRequesting ? 'Chamando...' : 'Avisar novamente'}
+                  Cardápio
                 </button>
-              </div>
+
+                <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-black/30 border-orange-500/30 text-white' : 'bg-orange-50 border-orange-200 text-orange-800'} shadow-xl`}>
+                  <p className="text-sm mb-3">{requestMessage || 'Chamando o garçom para abrir a comanda. Aguarde...'}</p>
+                  <button
+                    onClick={() => requestAttentionForTable(closedTable)}
+                    disabled={isRequesting}
+                    className={`w-full flex items-center justify-center gap-2 rounded-xl font-bold py-3 ${theme === 'dark' ? 'bg-orange-500 text-white hover:bg-orange-400' : 'bg-orange-600 text-white hover:bg-orange-500'} disabled:opacity-60 transition`}
+                  >
+                    <BellRing size={18} className="text-white" />
+                    {isRequesting ? 'Chamando...' : 'Avisar novamente'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className={`${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'} mb-6 sm:mb-10 text-sm sm:text-lg leading-relaxed px-2`}>
+                Acompanhe seu pedido em tempo real.
+              </p>
             )}
-            
+
             <p className={`mt-12 text-[10px] ${theme === 'dark' ? 'text-white/20' : 'text-slate-400'} uppercase tracking-[0.3em] font-bold`}>Bar Manager MVP</p>
           </div>
         </div>
@@ -165,8 +132,8 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
     return (
       <div className={`h-full ${theme === 'dark' ? 'bg-slate-900' : 'bg-slate-50'} flex flex-col font-sans transition-colors duration-300`}>
         <div className={`${theme === 'dark' ? 'bg-slate-900' : 'bg-gradient-to-br from-green-600 to-green-700'} text-white p-4 sm:p-6 pt-8 sm:pt-12 pb-16 sm:pb-24 rounded-b-[2rem] sm:rounded-b-[2.5rem] relative shadow-2xl overflow-hidden shrink-0`}>
-          <div className="absolute inset-0 opacity-10" style={{backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '32px 32px'}}></div>
-          
+          <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '32px 32px' }}></div>
+
           <div className="relative z-10 flex justify-between items-start">
             <div className="flex-1 min-w-0">
               <div className="text-orange-400 font-bold text-[10px] uppercase tracking-widest mb-1 flex items-center gap-1">
@@ -174,14 +141,14 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
               </div>
               <h1 className="text-2xl sm:text-3xl font-black truncate">Mesa {myComanda.tableNumber}</h1>
             </div>
-            <button 
+            <button
               onClick={() => {
                 setMyComanda(null);
                 const url = new URL(window.location.href);
                 url.searchParams.delete('comanda');
                 url.searchParams.delete('mesa');
                 window.history.pushState({}, '', url);
-              }} 
+              }}
               className={`p-2 sm:p-3 rounded-full transition text-slate-300 flex-shrink-0 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/15' : 'bg-white/10 hover:bg-white/20'}`}
             >
               <LogOut size={16} className="sm:w-[18px] sm:h-[18px]" />
@@ -202,21 +169,21 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
         <div className="flex-1 overflow-y-auto px-3 sm:px-5 -mt-6 sm:-mt-12 pb-20 sm:pb-28 relative z-20 space-y-2 sm:space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-1 sm:mb-2">
             <div className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'} p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-sm border flex items-center gap-2 sm:gap-3`}>
-              <div className="p-2 sm:p-2.5 bg-blue-50 text-blue-500 rounded-full flex-shrink-0"><Clock size={16} className="sm:w-[18px] sm:h-[18px]"/></div>
+              <div className="p-2 sm:p-2.5 bg-blue-50 text-blue-500 rounded-full flex-shrink-0"><Clock size={16} className="sm:w-[18px] sm:h-[18px]" /></div>
               <div className="min-w-0">
                 <p className={`text-[9px] sm:text-[10px] uppercase font-bold ${theme === 'dark' ? 'text-slate-200' : 'text-slate-400'}`}>Início</p>
                 <p className={`text-xs font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-700'} truncate`}>
-                  {myComanda.createdAt && myComanda.createdAt.seconds 
-                    ? new Date(myComanda.createdAt.seconds * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) 
+                  {myComanda.createdAt && myComanda.createdAt.seconds
+                    ? new Date(myComanda.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                     : '--:--'}
-                </p> 
+                </p>
               </div>
             </div>
             <div className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-100'} p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-sm border flex items-center gap-2 sm:gap-3`}>
-              <div className="p-2 sm:p-2.5 bg-emerald-50 text-emerald-500 rounded-full flex-shrink-0"><Receipt size={16} className="sm:w-[18px] sm:h-[18px]"/></div>
+              <div className="p-2 sm:p-2.5 bg-emerald-50 text-emerald-500 rounded-full flex-shrink-0"><Receipt size={16} className="sm:w-[18px] sm:h-[18px]" /></div>
               <div className="min-w-0">
                 <p className={`text-[9px] sm:text-[10px] uppercase font-bold ${theme === 'dark' ? 'text-slate-200' : 'text-slate-400'}`}>Conta</p>
-                <p className={`text-xs font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-700'}`}>{myComanda.items.length} itens</p> 
+                <p className={`text-xs font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-700'}`}>{myComanda.items.length} itens</p>
               </div>
             </div>
           </div>
@@ -226,26 +193,26 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
               <h3 className={`font-bold text-base sm:text-lg ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Pedidos</h3>
               <span className={`${theme === 'dark' ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-600'} text-xs px-2.5 py-1 rounded-full font-bold`}>{myComanda.items.length}</span>
             </div>
-            
+
             <div className={`divide-y ${theme === 'dark' ? 'divide-slate-700' : 'divide-slate-50'}`}>
               {myComanda.items.length === 0 ? (
                 <div className={`p-8 text-center ${theme === 'dark' ? 'text-slate-200' : 'text-slate-400'}`}>
-                  <ShoppingBag className="mx-auto mb-2 opacity-20" size={32}/>
+                  <ShoppingBag className="mx-auto mb-2 opacity-20" size={32} />
                   <p className="text-sm">Sua comanda está vazia.</p>
                 </div>
               ) : (
                 myComanda.items.map((item, idx) => (
-                <div key={idx} className={`p-3 sm:p-5 transition relative group ${theme === 'dark' ? 'hover:bg-slate-800/60' : 'hover:bg-slate-50'}`}>
+                  <div key={idx} className={`p-3 sm:p-5 transition relative group ${theme === 'dark' ? 'hover:bg-slate-800/60' : 'hover:bg-slate-50'}`}>
                     <div className="flex justify-between items-start mb-2 sm:mb-3 gap-2">
                       <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
-                      <span className={`${theme === 'dark' ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600'} w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-[10px] sm:text-xs font-bold flex-shrink-0`}>{item.quantity}x</span>
-                      <span className={`font-bold text-base sm:text-lg leading-none ${theme === 'dark' ? 'text-white' : 'text-slate-800'} truncate`}>{item.name}</span>
+                        <span className={`${theme === 'dark' ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600'} w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-[10px] sm:text-xs font-bold flex-shrink-0`}>{item.quantity}x</span>
+                        <span className={`font-bold text-base sm:text-lg leading-none ${theme === 'dark' ? 'text-white' : 'text-slate-800'} truncate`}>{item.name}</span>
                       </div>
-                    <span className={`font-bold text-sm sm:text-base ${theme === 'dark' ? 'text-white' : 'text-slate-900'} flex-shrink-0`}>{formatCurrency(item.price * item.quantity)}</span>
+                      <span className={`font-bold text-sm sm:text-base ${theme === 'dark' ? 'text-white' : 'text-slate-900'} flex-shrink-0`}>{formatCurrency(item.price * item.quantity)}</span>
                     </div>
-                    
+
                     {item.observation && (
-                    <p className={`${theme === 'dark' ? 'text-slate-200 bg-slate-700 border-slate-600' : 'text-slate-500 bg-slate-100 border-slate-200'} text-xs px-2 py-1 rounded-md inline-block mb-2 sm:mb-3 ml-8 sm:ml-10 border break-words`}>
+                      <p className={`${theme === 'dark' ? 'text-slate-200 bg-slate-700 border-slate-600' : 'text-slate-500 bg-slate-100 border-slate-200'} text-xs px-2 py-1 rounded-md inline-block mb-2 sm:mb-3 ml-8 sm:ml-10 border break-words`}>
                         📝 {item.observation}
                       </p>
                     )}
@@ -275,17 +242,7 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
 
   const renderMenuView = () => (
     <div className="px-3 sm:px-5 pb-24 sm:pb-28 pt-4 sm:pt-6 space-y-3 sm:space-y-4">
-        <div className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'} rounded-xl sm:rounded-2xl shadow-xl border p-3 sm:p-4 flex items-start gap-2 sm:gap-3`}>
-        <div className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl flex-shrink-0 ${theme === 'dark' ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-100 text-orange-700'}`}>
-          <LayoutGrid size={18} className="sm:w-5 sm:h-5" />
-        </div>
-        <div className="min-w-0">
-          <div className={`font-black text-base sm:text-lg ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>Cardápio sempre visível</div>
-          <p className={`${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'} text-xs sm:text-sm`}>
-            Consulte o cardápio mesmo sem login ou com a comanda fechada.
-          </p>
-        </div>
-      </div>
+
 
       {products.length === 0 ? (
         <div className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-500'} rounded-xl sm:rounded-2xl border p-4 sm:p-6 text-center shadow`}>
@@ -342,7 +299,7 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
 
       {myComanda && activeTab === 'status' && (
         <div className="fixed bottom-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-t from-slate-100 to-transparent z-30 pointer-events-none pb-safe">
-          <button 
+          <button
             onClick={() => {
               if (myComanda.tableNumber) {
                 onSendTableAlert(myComanda.tableNumber, 'client_call');
@@ -352,7 +309,7 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
             }}
             className="w-full pointer-events-auto bg-slate-900 text-white py-3 sm:py-4 rounded-xl sm:rounded-2xl font-bold shadow-2xl flex items-center justify-center gap-2 sm:gap-3 active:scale-[0.98] transition transform hover:bg-slate-800 text-sm sm:text-base"
           >
-            <BellRing size={18} className="sm:w-5 sm:h-5 text-orange-400" /> 
+            <BellRing size={18} className="sm:w-5 sm:h-5 text-orange-400" />
             <span>Chamar Garçom</span>
           </button>
         </div>
