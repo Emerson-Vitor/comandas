@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, DollarSign, Clock, ShoppingBag, Users, Shield, Wand2, ChefHat, UtensilsCrossed, Sparkles, History, Receipt, Percent, Ban } from 'lucide-react';
 import { Product, Comanda, Role, UserRole } from '../types';
