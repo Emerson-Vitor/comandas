@@ -119,7 +119,7 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
               </p>
             )}
 
-            <p className={`mt-12 text-[10px] ${theme === 'dark' ? 'text-white/20' : 'text-slate-400'} uppercase tracking-[0.3em] font-bold`}>Bar Manager MVP</p>
+            <p className={`mt-12 text-[10px] ${theme === 'dark' ? 'text-white/20' : 'text-slate-400'} uppercase tracking-[0.3em] font-bold`}>Churrasquinho da Cinthia</p>
           </div>
         </div>
       );
@@ -137,18 +137,7 @@ export default function ClientView({ comandas, comandaId, tableNumber, products,
               </div>
               <h1 className="text-2xl sm:text-3xl font-black truncate">Mesa {myComanda.tableNumber}</h1>
             </div>
-            <button
-              onClick={() => {
-                setMyComanda(null);
-                const url = new URL(window.location.href);
-                url.searchParams.delete('comanda');
-                url.searchParams.delete('mesa');
-                window.history.pushState({}, '', url);
-              }}
-              className={`p-2 sm:p-3 rounded-full transition text-slate-300 flex-shrink-0 ${theme === 'dark' ? 'bg-white/10 hover:bg-white/15' : 'bg-white/10 hover:bg-white/20'}`}
-            >
-              <LogOut size={16} className="sm:w-[18px] sm:h-[18px]" />
-            </button>
+
           </div>
 
           <div className="relative z-10 mt-4 sm:mt-6 text-center">
