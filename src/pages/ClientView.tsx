@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { UtensilsCrossed, LogOut, Clock, Receipt, ShoppingBag, BellRing, LayoutGrid, Info } from 'lucide-react';
+import { UtensilsCrossed, LogOut, Clock, Receipt, ShoppingBag, BellRing, Info } from 'lucide-react';
 import { Comanda, Product, TableAlert } from '../types';
 import { formatCurrency } from '../utils/formatCurrency';
 import ClientStatusStepper from '../components/ClientStatusStepper';
