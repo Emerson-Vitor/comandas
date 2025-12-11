@@ -25,6 +25,7 @@ import AdminView from './pages/AdminView';
 import WaiterView from './pages/WaiterView';
 import KitchenView from './pages/KitchenView';
 import ClientView from './pages/ClientView';
+import SecretAdminView from './pages/SecretAdminView';
 import ThemeToggle from './components/ThemeToggle';
 import { useTheme } from './contexts/ThemeContext';
 
@@ -309,6 +310,32 @@ export default function App() {
   };
 
   const effectiveRole = impersonatedRole || userRole;
+
+  // Verificar se está na rota secreta /secret/admin
+  const isSecretAdminRoute = window.location.pathname === '/secret/admin';
+  if (isSecretAdminRoute) {
+    // Verificar se o usuário está autenticado e é admin
+    if (!authChecked) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-900 text-white">
+          Verificando autenticação...
+        </div>
+      );
+    }
+    
+    if (!user || userRole !== 'admin') {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-900 text-white">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold mb-4">🔒 Acesso Negado</h1>
+            <p className="text-gray-400">Esta página é restrita apenas para administradores.</p>
+          </div>
+        </div>
+      );
+    }
+    
+    return <SecretAdminView />;
+  }
 
   // Se houver parâmetro de comanda/mesa na URL, mostrar ClientView sem login
   if (isClientMode) {
