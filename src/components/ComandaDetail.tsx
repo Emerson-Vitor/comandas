@@ -88,7 +88,7 @@ export default function ComandaDetail({
           <button onClick={onBack} className={`md:hidden w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center -ml-1 sm:-ml-2 rounded-full flex-shrink-0 ${theme === 'dark' ? 'active:bg-slate-800 text-slate-300' : 'active:bg-slate-100 text-slate-600'}`}><ArrowLeft size={20} className="sm:w-6 sm:h-6"/></button>
           <div className="min-w-0">
             <div className="flex items-baseline gap-1 sm:gap-2">
-                <h2 className={`text-xl sm:text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'} truncate`}>Mesa {comanda.tableNumber}</h2>
+                <h2 className={`text-xl sm:text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'} truncate`}>Comanda {comanda.tableNumber}</h2>
                 <span className={`text-[10px] sm:text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-400'} font-mono flex-shrink-0`}>#{comanda.id.slice(-4)}</span>
             </div>
           </div>
@@ -218,7 +218,7 @@ export default function ComandaDetail({
         <div className="fixed inset-0 bg-black/60 z-50 flex items-end md:items-center justify-center sm:p-4 backdrop-blur-sm animate-in fade-in">
           <div className={`${theme === 'dark' ? 'bg-slate-800' : 'bg-white'} w-full max-w-md rounded-t-3xl md:rounded-3xl p-4 sm:p-6 shadow-2xl animate-in slide-in-from-bottom-full duration-300 transition-colors duration-300 pb-safe max-h-[90vh] overflow-y-auto`}>
             <div className="flex justify-between items-center mb-4">
-              <h3 className={`text-lg sm:text-xl font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Fechar Mesa {comanda.tableNumber}</h3>
+              <h3 className={`text-lg sm:text-xl font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Fechar Comanda {comanda.tableNumber}</h3>
               <button onClick={() => {
                 setPaymentModal(false);
                 setShowDiscount(false);

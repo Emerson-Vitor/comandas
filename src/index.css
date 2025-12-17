@@ -45,3 +45,16 @@ body {
 .alert-border-glow {
   animation: alert-glow 1.6s ease-in-out infinite;
 }
+
+@keyframes new-comanda {
+  0%, 100% { 
+    opacity: 0;
+  }
+  50% { 
+    opacity: 0.4;
+  }
+}
+
+.animate-new-comanda {
+  animation: new-comanda 1.5s ease-in-out 3;
+}

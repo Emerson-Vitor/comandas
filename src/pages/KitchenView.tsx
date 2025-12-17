@@ -69,7 +69,7 @@ export default function KitchenView({ comandas, onUpdateStatus }: KitchenViewPro
               onClick={() => {
                 if (item.status === 'pending') onUpdateStatus(item.comandaId, item.id, 'preparing');
                 if (item.status === 'preparing') onUpdateStatus(item.comandaId, item.id, 'ready');
-                // Cozinha não marca como entregue - apenas garçom pode fazer isso
+                if (item.status === 'ready') onUpdateStatus(item.comandaId, item.id, 'delivered');
               }}
             >
               <div className="flex justify-between items-start mb-2 sm:mb-3 gap-2">

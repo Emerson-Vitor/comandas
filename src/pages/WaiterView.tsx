@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Plus, X, UtensilsCrossed, Clock, ChefHat, ChevronRight, BellRing, AlertTriangle } from 'lucide-react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { Plus, UtensilsCrossed, Clock, ChefHat, ChevronRight, BellRing, AlertTriangle } from 'lucide-react';
 import { Product, Comanda, TableAlert } from '../types';
 import { formatCurrency } from '../utils/formatCurrency';
 import ComandaDetail from '../components/ComandaDetail';
@@ -8,7 +8,7 @@ import { useTheme } from '../contexts/ThemeContext';
 interface WaiterViewProps {
   products: Product[];
   comandas: Comanda[];
-  onCreateComanda: (tableNumber: string) => void;
+  onCreateComanda: () => void;
   onAddItem: (comandaId: string, product: Product, qty: number, obs: string) => void;
   onCloseComanda: (
     comandaId: string, 
@@ -35,8 +35,8 @@ export default function WaiterView({
 }: WaiterViewProps) {
   const { theme } = useTheme();
   const [selectedComandaId, setSelectedComandaId] = useState<string | null>(null);
-  const [newTableNum, setNewTableNum] = useState('');
-  const [isCreating, setIsCreating] = useState(false);
+  const [newComandaIds, setNewComandaIds] = useState<Set<string>>(new Set());
+  const previousComandaIdsRef = useRef<Set<string>>(new Set());
   const pendingAlert = useMemo(() => tableAlerts.find((a) => a.status === 'pending'), [tableAlerts]);
 
   // Selected comanda derived state
@@ -44,15 +44,43 @@ export default function WaiterView({
     comandas.find((c) => c.id === selectedComandaId), 
   [comandas, selectedComandaId]);
 
-  const openComandas = comandas.filter((c) => c.status === 'open');
+  // Ordenar comandas abertas: mais recentes primeiro
+  const openComandas = useMemo(() => {
+    const open = comandas.filter((c) => c.status === 'open');
+    return open.sort((a, b) => {
+      const aTime = a.createdAt?.seconds || 0;
+      const bTime = b.createdAt?.seconds || 0;
+      return bTime - aTime; // Mais recentes primeiro
+    });
+  }, [comandas]);
 
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if(newTableNum) {
-      onCreateComanda(newTableNum);
-      setNewTableNum('');
-      setIsCreating(false);
+  // Detectar comandas recém-criadas
+  useEffect(() => {
+    const currentIds = new Set(openComandas.map(c => c.id));
+    const previousIds = previousComandaIdsRef.current;
+    
+    // Encontrar novas comandas
+    const newlyAdded = openComandas.filter(c => !previousIds.has(c.id));
+    
+    if (newlyAdded.length > 0) {
+      const newIds = new Set(newlyAdded.map(c => c.id));
+      setNewComandaIds(newIds);
+      
+      // Remover o destaque após 3 segundos
+      setTimeout(() => {
+        setNewComandaIds(prev => {
+          const updated = new Set(prev);
+          newIds.forEach(id => updated.delete(id));
+          return updated;
+        });
+      }, 3000);
     }
+    
+    previousComandaIdsRef.current = currentIds;
+  }, [openComandas]);
+
+  const handleCreateComanda = () => {
+    onCreateComanda();
   };
 
   return (
@@ -69,11 +97,11 @@ export default function WaiterView({
                 <p className="text-xs font-bold uppercase text-orange-500 mb-1">
                   {pendingAlert.reason === 'client_call' ? 'Chamada do cliente' : 'Solicitação do cliente'}
                 </p>
-                <h2 className={`text-xl sm:text-2xl font-black mb-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>Mesa {pendingAlert.tableNumber}</h2>
+                <h2 className={`text-xl sm:text-2xl font-black mb-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>Comanda {pendingAlert.tableNumber}</h2>
                 <p className={`${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'} text-xs sm:text-sm`}>
                   {pendingAlert.reason === 'client_call' 
-                    ? 'O cliente da mesa está chamando o garçom. Atenda a solicitação.'
-                    : 'A mesa acessou o link com a comanda fechada e solicitou reabertura. Abra ou crie a comanda para atender.'}
+                    ? 'O cliente da comanda está chamando o garçom. Atenda a solicitação.'
+                    : 'A comanda acessou o link com a comanda fechada e solicitou reabertura. Abra ou crie a comanda para atender.'}
                 </p>
               </div>
             </div>
@@ -81,13 +109,12 @@ export default function WaiterView({
             <div className="mt-4 sm:mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
               <button
                 onClick={() => {
-                  setIsCreating(true);
-                  setNewTableNum(pendingAlert.tableNumber);
+                  onCreateComanda();
                   onResolveAlert(pendingAlert.id);
                 }}
                 className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 sm:py-3 rounded-xl shadow-lg flex items-center justify-center gap-2 transition text-sm sm:text-base"
               >
-                <BellRing size={16} className="sm:w-[18px] sm:h-[18px]"/> <span>Abrir mesa {pendingAlert.tableNumber}</span>
+                <BellRing size={16} className="sm:w-[18px] sm:h-[18px]"/> <span>Abrir comanda {pendingAlert.tableNumber}</span>
               </button>
               <button
                 onClick={() => onResolveAlert(pendingAlert.id)}
@@ -109,7 +136,7 @@ export default function WaiterView({
             <div className="text-orange-400 font-bold text-[10px] uppercase tracking-widest mb-1 flex items-center gap-1">
               <div className="w-2 h-2 rounded-full bg-orange-500 animate-pulse"></div> Garçom
             </div>
-            <h1 className={`text-xl sm:text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'} mb-2`}>Mesas</h1>
+            <h1 className={`text-xl sm:text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'} mb-2`}>Comandas</h1>
             <div className="flex items-center gap-2">
               <span className={`bg-orange-500/20 text-orange-400 px-2 sm:px-3 py-1 rounded-lg text-xs font-bold border border-orange-500/30 ${theme === 'dark' ? 'border-orange-500/40' : ''}`}>
                 {openComandas.length} Abertas
@@ -117,27 +144,12 @@ export default function WaiterView({
             </div>
           </div>
           
-          {isCreating ? (
-            <form onSubmit={handleCreate} className="flex gap-2">
-              <input 
-                autoFocus
-                type="number" 
-                placeholder="Nº Mesa" 
-                className={`flex-1 ${theme === 'dark' ? 'bg-slate-800 text-white ring-slate-700' : 'bg-slate-100 text-slate-900 ring-slate-300'} border-0 rounded-xl px-4 py-3 text-lg font-bold outline-none ring-1 focus:ring-2 focus:ring-orange-500`}
-                value={newTableNum}
-                onChange={e => setNewTableNum(e.target.value)}
-              />
-              <button type="submit" className="bg-orange-600 text-white px-4 rounded-xl font-bold shadow-lg shadow-orange-900/50">OK</button>
-              <button type="button" onClick={() => setIsCreating(false)} className={`w-10 flex items-center justify-center ${theme === 'dark' ? 'bg-slate-800 text-slate-400 hover:text-white' : 'bg-slate-200 text-slate-600 hover:text-slate-900'} rounded-xl`}><X/></button>
-            </form>
-          ) : (
             <button 
-              onClick={() => setIsCreating(true)}
+            onClick={handleCreateComanda}
               className="w-full bg-orange-600 hover:bg-orange-700 text-white py-3.5 rounded-xl font-bold shadow-lg shadow-orange-900/50 transition transform active:scale-[0.98] flex items-center justify-center gap-2"
             >
-              <Plus size={20} /> Nova Comanda
+            <Plus size={20} /> Próxima Comanda
             </button>
-          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2 sm:space-y-3 pb-20 sm:pb-24 md:pb-4">
@@ -146,10 +158,12 @@ export default function WaiterView({
               <div className={`w-16 h-16 rounded-full flex items-center justify-center mb-3 ${theme === 'dark' ? 'bg-slate-800' : 'bg-slate-200'}`}>
                 <UtensilsCrossed size={24} className={`opacity-30 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-400'}`}/>
               </div>
-              <p className={theme === 'dark' ? 'text-slate-300' : 'text-slate-400'}>Nenhuma mesa aberta</p>
+              <p className={theme === 'dark' ? 'text-slate-300' : 'text-slate-400'}>Nenhuma comanda aberta</p>
             </div>
           )}
-          {openComandas.map((c) => (
+          {openComandas.map((c) => {
+            const isNew = newComandaIds.has(c.id);
+            return (
             <div 
               key={c.id} 
               onClick={() => setSelectedComandaId(c.id)}
@@ -161,9 +175,12 @@ export default function WaiterView({
                     : 'bg-white border-slate-300 hover:border-orange-500/50 hover:bg-orange-50/30'
               }`}
             >
-              <div className="flex justify-between items-start gap-2">
+              {isNew && (
+                <div className="absolute inset-0 rounded-xl sm:rounded-2xl bg-orange-500/20 animate-new-comanda pointer-events-none z-0"></div>
+              )}
+              <div className="flex justify-between items-start gap-2 relative z-10">
                 <div className="min-w-0 flex-1">
-                  <span className={`text-[9px] sm:text-[10px] font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'} uppercase tracking-wider`}>Mesa</span>
+                  <span className={`text-[9px] sm:text-[10px] font-bold ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'} uppercase tracking-wider`}>Comanda</span>
                   <h3 className={`text-3xl sm:text-4xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'} -mt-1`}>{c.tableNumber}</h3>
                 </div>
                 <div className="text-right flex-shrink-0">
@@ -178,12 +195,13 @@ export default function WaiterView({
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       {/* RIGHT PANEL: Detail */}
-      {selectedComanda ? (
+        {selectedComanda ? (
         <div className={`w-full md:flex-1 flex flex-col h-full ${theme === 'dark' ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}>
           <ComandaDetail 
             comanda={selectedComanda} 
@@ -194,14 +212,14 @@ export default function WaiterView({
             onUpdateStatus={onUpdateStatus}
           />
         </div>
-      ) : (
+        ) : (
         <div className={`hidden md:flex flex-1 flex-col items-center justify-center ${theme === 'dark' ? 'text-slate-300 bg-slate-900' : 'text-slate-400 bg-slate-50'} transition-colors duration-300`}>
-          <div className={`w-20 h-20 ${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} rounded-full shadow-xl flex items-center justify-center mb-4 border`}>
-             <UtensilsCrossed size={32} className={`opacity-30 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`} />
+            <div className={`w-20 h-20 ${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} rounded-full shadow-xl flex items-center justify-center mb-4 border`}>
+               <UtensilsCrossed size={32} className={`opacity-30 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`} />
+            </div>
+          <p className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>Selecione uma comanda ao lado</p>
           </div>
-          <p className={`font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>Selecione uma mesa ao lado</p>
-        </div>
-      )}
+        )}
     </div>
   );
 }

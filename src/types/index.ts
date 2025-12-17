@@ -50,3 +50,9 @@ export interface TableAlert {
   createdAt?: any;
 }
 
+export interface Category {
+  id: string;
+  name: string;
+  createdAt?: any;
+}
+

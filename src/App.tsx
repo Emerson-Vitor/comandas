@@ -20,7 +20,7 @@ import {
   setDoc
 } from 'firebase/firestore';
 import { auth, db, appId, initialAuthToken } from './config/firebase';
-import { Product, Comanda, OrderItem, Role, UserRole, TableAlert } from './types';
+import { Product, Comanda, OrderItem, Role, UserRole, TableAlert, Category } from './types';
 import AdminView from './pages/AdminView';
 import WaiterView from './pages/WaiterView';
 import KitchenView from './pages/KitchenView';
@@ -66,6 +66,7 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [comandas, setComandas] = useState<Comanda[]>([]);
   const [tableAlerts, setTableAlerts] = useState<TableAlert[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -125,6 +126,18 @@ export default function App() {
   const mesaFromUrl = urlParams.get('mesa');
   const isClientMode = !!(comandaIdFromUrl || mesaFromUrl);
 
+  // Categorias - sempre carregar (independente de usuário)
+  useEffect(() => {
+    const categoriesRef = collection(db, 'artifacts', appId, 'public', 'data', 'categories');
+    const unsubCategories = onSnapshot(categoriesRef, (snapshot) => {
+      const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Category));
+      items.sort((a, b) => a.name.localeCompare(b.name)); // Ordenar alfabeticamente
+      setCategories(items);
+    }, (err) => console.error('Err categories', err));
+    
+    return () => unsubCategories();
+  }, []);
+
   // Data Listeners - Carregar comandas mesmo sem login se houver parâmetro na URL
   useEffect(() => {
     // Sem usuário e sem modo cliente -> não carrega nada
@@ -147,11 +160,11 @@ export default function App() {
     unsubscribers.push(unsubComandas);
 
     // Produtos (para cardápio do cliente também)
-    const productsRef = collection(db, 'artifacts', appId, 'public', 'data', 'products');
-    const unsubProducts = onSnapshot(productsRef, (snapshot) => {
-      const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
-      setProducts(items);
-    }, (err) => console.error("Err products", err));
+      const productsRef = collection(db, 'artifacts', appId, 'public', 'data', 'products');
+      const unsubProducts = onSnapshot(productsRef, (snapshot) => {
+        const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
+        setProducts(items);
+      }, (err) => console.error("Err products", err));
     unsubscribers.push(unsubProducts);
 
     // Alertas de mesa (pedido de reabertura/chamada)
@@ -186,14 +199,38 @@ export default function App() {
     });
   };
 
-  const createComanda = async (tableNumber: string) => {
+  const createComanda = async () => {
     if (!user) return;
-    // Check if table is already open
-    const isOpen = comandas.find(c => c.tableNumber === tableNumber && c.status === 'open');
-    if (isOpen) return alert('Mesa já está aberta!');
-
+    
+    // Verificar se todas as comandas estão fechadas
+    const hasOpenComandas = comandas.some(c => c.status === 'open');
+    
+    // Buscar ou criar o próximo número de comanda no config
+    const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'comandaCounter');
+    const configDoc = await getDoc(configRef);
+    
+    let nextNumber = 1;
+    
+    // Se todas as comandas estão fechadas, reiniciar o contador
+    if (!hasOpenComandas) {
+      nextNumber = 1;
+    } else if (configDoc.exists()) {
+      const data = configDoc.data();
+      nextNumber = (data.nextNumber || 0) + 1;
+      if (nextNumber > 9999) {
+        return alert('Limite de comandas atingido (9999)!');
+      }
+    }
+    
+    // Formatar número como 0001, 0002, etc.
+    const comandaNumber = nextNumber.toString().padStart(4, '0');
+    
+    // Atualizar o contador no config
+    await setDoc(configRef, { nextNumber }, { merge: true });
+    
+    // Criar a comanda com o número sequencial
     await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'comandas'), {
-      tableNumber,
+      tableNumber: comandaNumber,
       status: 'open',
       items: [],
       total: 0,
@@ -211,7 +248,7 @@ export default function App() {
       name: product.name,
       price: product.price,
       quantity: qty,
-      status: 'pending',
+      status: 'preparing',
       observation: obs,
       timestamp: new Date().toISOString()
     };
@@ -274,6 +311,25 @@ export default function App() {
     await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'products', id));
   };
 
+  const addCategory = async (name: string): Promise<void> => {
+    if (!user) {
+      throw new Error('Você precisa estar logado para cadastrar categorias!');
+    }
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'categories'), {
+        name: name.trim(),
+        createdAt: serverTimestamp()
+      });
+    } catch (err: any) {
+      console.error('Erro ao cadastrar categoria:', err);
+      throw new Error('Erro ao cadastrar categoria: ' + (err.message || 'Erro desconhecido'));
+    }
+  };
+
+  const deleteCategory = async (id: string) => {
+    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'categories', id));
+  };
+
   const updateUserRole = async (userId: string, newRole: Role) => {
     if (!user || userRole !== 'admin') return;
     const usersRef = collection(db, 'artifacts', appId, 'public', 'data', 'users');
@@ -323,18 +379,24 @@ export default function App() {
       );
     }
     
-    if (!user || userRole !== 'admin') {
+    // Verificar se é o admin especial
+    if (!user || user.email !== ADMIN_EMAIL) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-gray-900 text-white">
           <div className="text-center">
             <h1 className="text-2xl font-bold mb-4">🔒 Acesso Negado</h1>
-            <p className="text-gray-400">Esta página é restrita apenas para administradores.</p>
+            <p className="text-gray-400">Esta página é restrita apenas para o administrador principal.</p>
           </div>
         </div>
       );
     }
     
-    return <SecretAdminView />;
+    return <SecretAdminView 
+      products={products}
+      comandas={comandas}
+      categories={categories}
+      tableAlerts={tableAlerts}
+    />;
   }
 
   // Se houver parâmetro de comanda/mesa na URL, mostrar ClientView sem login
@@ -510,8 +572,11 @@ export default function App() {
           <AdminView 
             products={products} 
             comandas={comandas} 
+            categories={categories}
             onAddProduct={addProduct} 
             onDeleteProduct={deleteProduct}
+            onAddCategory={addCategory}
+            onDeleteCategory={deleteCategory}
             onUpdateUserRole={updateUserRole}
             currentUserId={user.uid}
             onImpersonateRole={(role: Role | null) => {

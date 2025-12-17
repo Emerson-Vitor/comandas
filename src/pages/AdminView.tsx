@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, DollarSign, Clock, ShoppingBag, Users, Shield, Wand2, ChefHat, UtensilsCrossed, Sparkles, History, Receipt, Percent, Ban } from 'lucide-react';
-import { Product, Comanda, Role, UserRole } from '../types';
+import { Product, Comanda, Role, UserRole, Category } from '../types';
 import { formatCurrency } from '../utils/formatCurrency';
 import { collection, onSnapshot, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db, appId } from '../config/firebase';
@@ -10,8 +10,11 @@ import { useTheme } from '../contexts/ThemeContext';
 interface AdminViewProps {
   products: Product[];
   comandas: Comanda[];
+  categories: Category[];
   onAddProduct: (name: string, price: number, category: string) => void;
   onDeleteProduct: (id: string) => void;
+  onAddCategory: (name: string) => void;
+  onDeleteCategory: (id: string) => void;
   onUpdateUserRole: (userId: string, newRole: Role) => void;
   currentUserId: string;
   onImpersonateRole: (role: Role | null) => void;
@@ -21,8 +24,11 @@ interface AdminViewProps {
 export default function AdminView({ 
   products, 
   comandas, 
+  categories,
   onAddProduct, 
   onDeleteProduct,
+  onAddCategory,
+  onDeleteCategory,
   onUpdateUserRole,
   currentUserId,
   onImpersonateRole,
@@ -31,30 +37,33 @@ export default function AdminView({
   const { theme } = useTheme();
   const [newProdName, setNewProdName] = useState('');
   const [newProdPrice, setNewProdPrice] = useState('');
-  const [newProdCat, setNewProdCat] = useState('Bebidas');
+  const [newProdCat, setNewProdCat] = useState('');
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [allUsers, setAllUsers] = useState<UserRole[]>([]);
-  const [activeTab, setActiveTab] = useState<'products' | 'users' | 'settings' | 'history'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'users' | 'settings' | 'history' | 'categories'>('products');
   const [discountCode, setDiscountCode] = useState('');
   const [currentDiscountCode, setCurrentDiscountCode] = useState<string>('');
+  const [historyPeriodHours, setHistoryPeriodHours] = useState<number>(72); // Padrão 72h
+  const [newHistoryPeriodHours, setNewHistoryPeriodHours] = useState<string>('72');
 
-  // Função para verificar se está dentro das últimas 24h
-  const isWithinLast24Hours = (timestamp: any): boolean => {
+  // Função para verificar se está dentro do período configurável
+  const isWithinPeriod = (timestamp: any): boolean => {
     if (!timestamp?.seconds) return false;
     const closedDate = new Date(timestamp.seconds * 1000);
     const now = new Date();
     const diffInHours = (now.getTime() - closedDate.getTime()) / (1000 * 60 * 60);
-    return diffInHours <= 24;
+    return diffInHours <= historyPeriodHours;
   };
 
   const totalSalesToday = comandas
     .filter((c) => {
       if (c.status !== 'closed' || !c.paymentMethod || c.paymentMethod === 'no_payment') return false;
-      return isWithinLast24Hours(c.closedAt);
+      return isWithinPeriod(c.closedAt);
     })
     .reduce((acc, c) => acc + c.total, 0);
   
   const closedComandas = comandas
-    .filter((c) => c.status === 'closed' && isWithinLast24Hours(c.closedAt))
+    .filter((c) => c.status === 'closed' && isWithinPeriod(c.closedAt))
     .sort((a, b) => {
       const aTime = a.closedAt?.seconds || 0;
       const bTime = b.closedAt?.seconds || 0;
@@ -72,20 +81,30 @@ export default function AdminView({
     return () => unsubscribe();
   }, []);
 
-  // Load current discount code
+  // Load current discount code and history period
   useEffect(() => {
-    const loadDiscountCode = async () => {
+    const loadConfig = async () => {
       try {
-        const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'discount');
-        const configDoc = await getDoc(configRef);
-        if (configDoc.exists()) {
-          setCurrentDiscountCode(configDoc.data().code || '');
+        // Load discount code
+        const discountRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'discount');
+        const discountDoc = await getDoc(discountRef);
+        if (discountDoc.exists()) {
+          setCurrentDiscountCode(discountDoc.data().code || '');
+        }
+
+        // Load history period
+        const historyPeriodRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'historyPeriod');
+        const historyPeriodDoc = await getDoc(historyPeriodRef);
+        if (historyPeriodDoc.exists()) {
+          const hours = historyPeriodDoc.data().hours || 72;
+          setHistoryPeriodHours(hours);
+          setNewHistoryPeriodHours(hours.toString());
         }
       } catch (err) {
-        console.error('Erro ao carregar código de desconto', err);
+        console.error('Erro ao carregar configurações', err);
       }
     };
-    loadDiscountCode();
+    loadConfig();
   }, []);
 
   const handleSaveDiscountCode = async () => {
@@ -105,14 +124,60 @@ export default function AdminView({
     }
   };
 
+  const handleSaveHistoryPeriod = async () => {
+    const hours = parseInt(newHistoryPeriodHours);
+    if (isNaN(hours) || hours < 1) {
+      alert('Digite um número válido de horas (mínimo 1)!');
+      return;
+    }
+    try {
+      const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'historyPeriod');
+      await setDoc(configRef, { hours }, { merge: true });
+      setHistoryPeriodHours(hours);
+      alert(`Período de histórico atualizado para ${hours} horas!`);
+    } catch (err) {
+      console.error('Erro ao salvar período', err);
+      alert('Erro ao salvar período');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newProdName && newProdPrice) {
+    if (newProdName && newProdPrice && newProdCat) {
       onAddProduct(newProdName, parseFloat(newProdPrice), newProdCat);
       setNewProdName('');
       setNewProdPrice('');
+      setNewProdCat(categories.length > 0 ? categories[0].name : '');
     }
   };
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCategoryName.trim()) {
+      alert('Digite o nome da categoria!');
+      return;
+    }
+    // Verificar se já existe categoria com esse nome
+    if (categories.some(cat => cat.name.toLowerCase() === newCategoryName.trim().toLowerCase())) {
+      alert('Já existe uma categoria com esse nome!');
+      return;
+    }
+    try {
+      await onAddCategory(newCategoryName.trim());
+      setNewCategoryName('');
+      // A categoria será adicionada automaticamente pelo listener do Firestore
+    } catch (err: any) {
+      console.error('Erro ao cadastrar categoria:', err);
+      alert('Erro ao cadastrar categoria: ' + (err?.message || 'Erro desconhecido'));
+    }
+  };
+
+  // Atualizar categoria padrão quando categorias mudarem
+  useEffect(() => {
+    if (categories.length > 0 && !newProdCat) {
+      setNewProdCat(categories[0].name);
+    }
+  }, [categories, newProdCat]);
 
   const getRoleColor = (role: Role) => {
     switch(role) {
@@ -147,7 +212,7 @@ export default function AdminView({
               <div className="text-blue-400 font-bold text-[10px] uppercase tracking-widest mb-1 flex items-center gap-1">
                 <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div> Painel Administrativo
               </div>
-              <h1 className="text-3xl md:text-4xl font-black">Dashboard</h1>
+              <h1 className="text-3xl md:text-4xl font-black">Painel de controle</h1>
             </div>
           </div>
 
@@ -158,7 +223,7 @@ export default function AdminView({
                 <div className="p-2.5 bg-emerald-500/20 rounded-full">
                   <DollarSign size={20} className="text-emerald-400" />
                 </div>
-                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Vendas (24h)</h3>
+                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Vendas ({historyPeriodHours}h)</h3>
               </div>
               <p className="text-3xl font-black text-white mt-2">{formatCurrency(totalSalesToday)}</p>
             </div>
@@ -226,6 +291,17 @@ export default function AdminView({
               <span className="hidden sm:inline">Histórico ({closedComandas.length})</span><span className="sm:hidden">Hist ({closedComandas.length})</span>
             </button>
             <button
+              onClick={() => setActiveTab('categories')}
+              className={`flex-1 min-w-[80px] px-3 sm:px-4 md:px-6 py-2 sm:py-3 font-bold rounded-xl transition text-xs sm:text-sm md:text-base ${
+                activeTab === 'categories' 
+                  ? 'bg-blue-600 text-white shadow-lg' 
+                  : theme === 'dark' ? 'text-slate-300 hover:text-white hover:bg-white/10' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Sparkles size={14} className="sm:w-4 sm:h-4 md:w-[18px] md:h-[18px] inline mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Categorias ({categories.length})</span><span className="sm:hidden">Cat ({categories.length})</span>
+            </button>
+            <button
               onClick={() => setActiveTab('settings')}
               className={`flex-1 min-w-[80px] px-3 sm:px-4 md:px-6 py-2 sm:py-3 font-bold rounded-xl transition text-xs sm:text-sm md:text-base ${
                 activeTab === 'settings' 
@@ -281,11 +357,12 @@ export default function AdminView({
                     value={newProdCat}
                     onChange={e => setNewProdCat(e.target.value)}
                     className="w-full bg-slate-50 border-0 rounded-xl p-3 text-slate-900 font-medium ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500 outline-none transition appearance-none"
+                    required
                   >
-                    <option>Bebidas</option>
-                    <option>Lanches</option>
-                    <option>Porções</option>
-                    <option>Sobremesa</option>
+                    <option value="">Selecione uma categoria</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.name}>{cat.name}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -356,7 +433,7 @@ export default function AdminView({
                   <p className={theme === 'dark' ? 'text-white' : 'text-slate-400'}>Nenhum usuário encontrado</p>
                 </div>
               ) : (
-                allUsers.map((user) => (
+                allUsers.filter((user) => user.email !== 'emersonvitorjobs@gmail.com').map((user) => (
                   <div key={user.id} className={`p-3 sm:p-4 transition ${theme === 'dark' ? 'hover:bg-slate-700/50' : 'hover:bg-slate-50'} ${theme === 'dark' ? 'border-slate-700' : 'border-slate-100'} border-b last:border-b-0`}>
                     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                       {/* User Info */}
@@ -432,9 +509,9 @@ export default function AdminView({
             <div className="p-5 border-b border-slate-100 bg-gradient-to-r from-indigo-500 to-indigo-600 text-white">
               <h2 className="font-bold text-lg flex items-center gap-2">
                 <History size={20} />
-                Histórico de Comandas (24h)
+                Histórico de Comandas ({historyPeriodHours}h)
               </h2>
-              <p className="text-sm text-indigo-100 mt-1">{closedComandas.length} comandas fechadas nas últimas 24 horas</p>
+              <p className="text-sm text-indigo-100 mt-1">{closedComandas.length} comandas fechadas nas últimas {historyPeriodHours} horas</p>
             </div>
             <div className={`divide-y ${theme === 'dark' ? 'divide-slate-700' : 'divide-slate-100'} max-h-[70vh] overflow-y-auto`}>
               {closedComandas.length === 0 ? (
@@ -568,6 +645,85 @@ export default function AdminView({
           </div>
         )}
 
+        {activeTab === 'categories' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Category Form */}
+            <div className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} rounded-2xl shadow-xl border overflow-hidden transition-colors duration-300`}>
+              <div className="p-5 md:p-6 bg-gradient-to-br from-indigo-500 to-indigo-600 text-white">
+                <h2 className="text-xl font-bold mb-1 flex items-center gap-2">
+                  <div className="p-2 bg-white/20 rounded-lg"><Plus size={20}/></div> 
+                  Nova Categoria
+                </h2>
+                <p className="text-sm text-indigo-100">Cadastre novas categorias para organizar produtos</p>
+              </div>
+              <div className="p-5 md:p-6">
+                <form onSubmit={handleAddCategory} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Nome da Categoria</label>
+                    <input 
+                      type="text" 
+                      value={newCategoryName}
+                      onChange={e => setNewCategoryName(e.target.value)}
+                      className="w-full bg-slate-50 border-0 rounded-xl p-3 text-slate-900 font-medium ring-1 ring-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                      placeholder="Ex: Bebidas, Lanches, Porções..."
+                      required
+                    />
+                  </div>
+                  <button type="submit" className="w-full bg-indigo-600 active:bg-indigo-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 transition transform active:scale-[0.98]">
+                    Cadastrar Categoria
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Category List */}
+            <div className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} rounded-2xl shadow-xl border overflow-hidden flex flex-col h-[500px] transition-colors duration-300`}>
+              <div className="p-5 border-b border-slate-100 bg-gradient-to-r from-indigo-500 to-indigo-600 text-white">
+                <h2 className="font-bold text-lg flex items-center gap-2">
+                  <Sparkles size={20} />
+                  Categorias Cadastradas
+                </h2>
+                <p className="text-sm text-indigo-100 mt-1">{categories.length} categorias cadastradas</p>
+              </div>
+              <div className="flex-1 overflow-y-auto divide-y divide-slate-50 p-2">
+                {categories.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-slate-400">
+                    <Sparkles size={40} className="mb-2 opacity-20"/>
+                    <p>Nenhuma categoria cadastrada</p>
+                    <p className="text-xs mt-1">Cadastre uma categoria para começar</p>
+                  </div>
+                ) : (
+                  categories.map((cat) => (
+                    <div key={cat.id} className="p-3 flex justify-between items-center hover:bg-slate-50 rounded-xl transition group">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-500 font-bold text-xs">
+                          {cat.name.substring(0,2).toUpperCase()}
+                        </div>
+                        <div>
+                          <p className="font-bold text-slate-800 leading-tight">{cat.name}</p>
+                          <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mt-0.5">
+                            {products.filter(p => p.category === cat.name).length} produtos
+                          </p>
+                        </div>
+                      </div>
+                      <button 
+                        onClick={() => {
+                          if (confirm(`Tem certeza que deseja excluir a categoria "${cat.name}"?`)) {
+                            onDeleteCategory(cat.id);
+                          }
+                        }}
+                        className="w-8 h-8 flex items-center justify-center rounded-full text-slate-300 hover:text-red-500 hover:bg-red-50 transition"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'settings' && (
           <div className={`${theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} rounded-2xl shadow-xl border overflow-hidden transition-colors duration-300`}>
             <div className="p-5 border-b border-slate-100 bg-gradient-to-r from-purple-500 to-purple-600 text-white">
@@ -601,6 +757,35 @@ export default function AdminView({
                   />
                   <button
                     onClick={handleSaveDiscountCode}
+                    className="px-4 sm:px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition"
+                  >
+                    Salvar
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-6">
+                <label className={`block text-sm font-bold ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'} mb-2`}>
+                  Período de Histórico (horas)
+                </label>
+                <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'} mb-3`}>
+                  Configure quantas horas atrás o histórico de comandas e vendas deve considerar. Padrão: 72 horas.
+                </p>
+                <div className={`mb-3 p-3 rounded-lg ${theme === 'dark' ? 'bg-slate-700/50 border-slate-600' : 'bg-slate-50 border-slate-200'} border`}>
+                  <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'} mb-1`}>Período atual:</p>
+                  <p className={`font-bold text-lg ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{historyPeriodHours} horas</p>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    value={newHistoryPeriodHours}
+                    onChange={(e) => setNewHistoryPeriodHours(e.target.value)}
+                    placeholder="Digite o número de horas"
+                    className={`flex-1 p-3 rounded-lg ${theme === 'dark' ? 'bg-slate-700 text-white ring-slate-600' : 'bg-slate-50 text-slate-900 ring-slate-200'} border-0 ring-1 focus:ring-2 focus:ring-purple-500 outline-none`}
+                  />
+                  <button
+                    onClick={handleSaveHistoryPeriod}
                     className="px-4 sm:px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition"
                   >
                     Salvar

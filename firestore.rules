@@ -29,11 +29,19 @@ service cloud.firestore {
     }
     
     // Regras para a coleção de artifacts
-    match /artifacts/{appId}/public/data/{document=**} {
+    match /artifacts/{appId}/public/data {
       
       // Regras para produtos
       match /products/{productId} {
         // Todos podem ler (para cardápio público)
+        allow read: if true;
+        // Apenas admin pode criar/atualizar/deletar
+        allow create, update, delete: if isAdmin(appId);
+      }
+      
+      // Regras para categorias
+      match /categories/{categoryId} {
+        // Todos podem ler (para select de categorias)
         allow read: if true;
         // Apenas admin pode criar/atualizar/deletar
         allow create, update, delete: if isAdmin(appId);
@@ -45,8 +53,8 @@ service cloud.firestore {
         allow read: if true;
         // Apenas garçom e admin podem criar
         allow create: if isWaiter(appId) || isAdmin(appId);
-        // Garçom e admin podem atualizar (adicionar itens, fechar, etc)
-        allow update: if isWaiter(appId) || isAdmin(appId);
+        // Garçom, cozinha e admin podem atualizar (adicionar itens, fechar, atualizar status, etc)
+        allow update: if isWaiter(appId) || isKitchen(appId) || isAdmin(appId);
         // Apenas admin pode deletar
         allow delete: if isAdmin(appId);
       }
